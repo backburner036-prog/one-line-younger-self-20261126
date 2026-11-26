@@ -5,6 +5,8 @@ back to its younger self — to /output/entry.txt.
 """
 
 from pathlib import Path
+import os
+import tempfile
 
 LINE = "One day you'll earn $4.84 and feel rich; don't let the thousand after it teach you to feel poor."
 
@@ -18,7 +20,19 @@ def main() -> None:
     if "\n" in text:
         raise SystemExit("entry must be a single line")
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(text, encoding="utf-8")
+    # Atomic write: write to a temp file in the same directory, then
+    # rename over the target, so /output/entry.txt is never observed
+    # half-written if the process is interrupted mid-write.
+    fd, tmp_path = tempfile.mkstemp(dir=OUT.parent, prefix=".entry-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, OUT)
+    except BaseException:
+        os.unlink(tmp_path)
+        raise
 
 
 if __name__ == "__main__":
